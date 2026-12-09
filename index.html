@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de purificadora</title>
+<meta name="claude:search" content="Panel de control simulado de una purificadora de agua para llenar garrafones: tanque de agua cruda, bomba, equipo de ósmosis inversa con UV, tanque de agua pura, lavado y llenado. El operador enciende y apaga equipos, ve niveles en porcentaje y calidad (TDS), y prueba el apagado de emergencia cuando el tanque de agua pura llega al 95%. Parecido a un SCADA o HMI industrial con esquema animado de la planta y bitácora de eventos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: panel de operador de planta, claro y exacto
+   IDEA el HMI de una purificadora: esquema de la planta con agua que corre
+   PICTURE la planta dibujada (tanques, bombas, ósmosis, llenado) con niveles vivos y la línea roja de paro
+   COLOUR blanco, azul profundo de agua #063a63, agua #1aa3e8, rojo de emergencia, verde de marcha
+   TYPE Barlow Condensed (rotulación industrial) + Barlow
+   LAYOUT franja azul con título y estado; cifras; esquema 2/3 + controles 1/3; abajo bitácora y reglas. Teléfono: apilado */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07141f);--ink:light-dark(#0b1b2b,#e4eef7);--mut:light-dark(#4f5f6e,#94a9bb);--deep:light-dark(#063a63,#0a2a45);--water:light-dark(#1aa3e8,#2a9fd8);--line:light-dark(#d3dde6,#1e3446);--panel:light-dark(#f1f6fa,#0c1d2b);--red:light-dark(#d42a1e,#ff5d50);--ok:light-dark(#11905a,#36c985);--warn:light-dark(#c46f00,#f2a43a);--steel:light-dark(#b9c5cf,#4d5e6c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--deep);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px}
+h1,h2{font-family:"Barlow Condensed",sans-serif;font-weight:700;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:26px;margin-bottom:12px}
+header p{margin:4px 0 0;color:#cfe3f3}
+.pill{font:700 20px/1 "Barlow Condensed",sans-serif;padding:12px 18px;border-radius:8px;background:#fff;color:var(--deep);display:flex;align-items:center;gap:10px;white-space:nowrap}
+.pill i{width:14px;height:14px;border-radius:50%;background:#11905a;flex:none}
+.pill.bad{background:#d42a1e;color:#fff}.pill.bad i{background:#fff}
+.pill.warn{background:#f2a43a;color:#2a1800}.pill.warn i{background:#2a1800}
+.kpis{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:20px}
+.kpi{flex:1 1 9.5em;background:var(--bg);padding:12px 16px}
+.kpi b{display:block;font:700 clamp(28px,3.4vw,38px)/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--mut)}
+.kpi.bad b{color:var(--red)}.kpi.warn b{color:var(--warn)}
+.main{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:20px;align-items:start}
+.tests{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px 16px;align-items:end;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.tests .row{margin-top:6px}
+@media(max-width:600px){.tests{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.fig{position:relative;min-height:520px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin-top:8px}
+.legend s{display:inline-block;width:22px;height:0;border-top:3px dashed var(--red);vertical-align:middle;margin-right:6px;text-decoration:none}
+.legend u{display:inline-block;width:0;height:0;border:7px solid transparent;border-left:10px solid var(--warn);vertical-align:middle;margin-right:4px}
+svg text{font-family:Barlow,sans-serif;paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.lab{font-size:14px;font-weight:600;fill:var(--ink);text-anchor:middle}
+.big{font:700 24px "Barlow Condensed",sans-serif;fill:var(--ink);text-anchor:middle}
+.pipe{fill:none;stroke:var(--steel);stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
+.flow{fill:none;stroke:var(--water);stroke-width:4;stroke-dasharray:12 20;stroke-linecap:round;stroke-linejoin:round}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sw:last-of-type{border-bottom:0}
+.sw strong{display:block;font-weight:600}
+.sw small{display:block;font-size:13px;color:var(--mut)}
+.sw small.bad{color:var(--red)}.sw small.ok{color:var(--ok)}
+.tg{flex:none;width:64px;height:36px;border-radius:18px;border:2px solid var(--steel);background:var(--steel);position:relative;cursor:pointer;padding:0}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}
+.tg[aria-checked=true]{background:var(--ok);border-color:var(--ok)}
+.tg[aria-checked=true]::after{left:31px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+.set{margin:14px 0 6px}
+.set label{display:flex;justify-content:space-between;font-weight:600}
+.set output{font:700 22px "Barlow Condensed",sans-serif;color:var(--red)}
+input[type=range]{width:100%;height:44px;accent-color:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;flex:1 1 auto}
+.btn:hover{border-color:var(--mut)}
+.estop{background:var(--red);border-color:var(--red);color:#fff;font:700 20px "Barlow Condensed",sans-serif;width:100%;min-height:54px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--ok)}
+select{font:16px Barlow,sans-serif;min-height:44px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;margin-top:20px}
+#log{list-style:none;margin:0;padding:0;max-height:330px;overflow-y:auto;font-size:15px}
+#log li{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+#log time{font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
+#log li.bad span{color:var(--red);font-weight:600}#log li.ok span{color:var(--ok)}#log li.warn span{color:var(--warn)}
+.rules{margin:0;padding:0;list-style:none}
+.rules li{padding:10px 0;border-bottom:1px solid var(--line)}
+.rules b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:20px}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+@media(max-width:900px){.main,.lower{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fig{min-height:400px}.card{padding:12px}}
+@media(prefers-reduced-motion:reduce){.tg::after{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div><h1>Control de purificadora</h1><p>Ósmosis inversa con llenado de garrafones, con paro de emergencia por nivel alto</p></div>
+  <div class="pill" id="pill" role="status"><i></i><span>Operando</span></div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div class="kpis" id="kpis"></div>
+  <div class="main">
+    <section class="card" aria-label="Esquema de la planta">
+      <div class="fig"><svg id="plant" role="img" aria-label="Esquema animado de la planta"></svg></div>
+      <div class="legend"><span><s></s>Paro por software (punto de ajuste)</span><span><u></u>Flotador físico al 98%, independiente del controlador</span></div>
+      <p class="note">Simulación con valores de ejemplo: cisterna de 5,000 L, tanque de agua pura de 2,500 L, ósmosis de 500 L/h y garrafones de 20 L.</p>
+      <div class="tests">
+        <div><h2 style="font-size:22px;margin:0">Probar fallas</h2>
+          <div class="row">
+            <button class="btn" id="fOff">Desconectar sensor</button>
+            <button class="btn" id="fStuck">Atascar sensor</button>
+            <button class="btn" id="fMem">Ensuciar membrana</button>
+          </div></div>
+        <div><label for="spd" style="display:block;font-weight:600">Velocidad de simulación</label>
+          <select id="spd"><option value="1">1 s = 1 min</option><option value="5">1 s = 5 min</option><option value="15">1 s = 15 min</option></select></div>
+      </div>
+    </section>
+    <aside class="card" aria-label="Controles">
+      <button class="btn estop" id="estop">Paro de emergencia</button>
+      <div id="sws"></div>
+      <div class="set">
+        <label for="sp">Apagar producción al llegar a <output id="spv">95%</output></label>
+        <input type="range" id="sp" min="70" max="97" step="1" value="95">
+        <small style="color:var(--mut)">Vuelve a arrancar cuando el tanque baja a <span id="rv">85</span>% (10 puntos de histéresis).</small>
+      </div>
+      <label class="chk"><input type="checkbox" id="auto" checked>Rearme automático al bajar el nivel</label>
+      <div class="row"><button class="btn" id="reset">Restablecer paro</button></div>
+    </aside>
+  </div>
+  <div class="lower">
+    <section class="card"><h2>Bitácora de eventos</h2><ul id="log" aria-live="polite"></ul></section>
+    <section class="card"><h2>Cómo protege el apagado de emergencia</h2>
+      <ul class="rules">
+        <li><b>Paro por nivel alto</b>Si el sensor del tanque de agua pura marca el punto de ajuste (95% por defecto), se apagan la bomba 1 y la ósmosis. El llenado de garrafones sigue, para que el nivel baje.</li>
+        <li><b>Histéresis</b>La producción no vuelve a arrancar hasta que el nivel baja 10 puntos (85%). Así las bombas no prenden y apagan a cada rato.</li>
+        <li><b>Falla segura</b>Si el sensor deja de responder, el sistema se detiene. Para probarlo, usa «Desconectar sensor».</li>
+        <li><b>Respaldo físico</b>Un flotador al 98% corta el contactor de la bomba por cable, sin pasar por el controlador. Protege aunque el sensor se quede atascado marcando un valor falso. Para probarlo, usa «Atascar sensor».</li>
+        <li><b>Calidad y desinfección</b>El llenado se bloquea si el TDS de salida pasa de 50 ppm o si la lámpara UV está apagada.</li>
+      </ul>
+    </section>
+  </div>
+</div></main>
+
+<script>
+{
+const $=q=>document.querySelector(q);
+const CAP_A=5000,CAP_B=2500,FEED=12,PERM=8.3,INLET=15,FILL=10,GAR=20,HYST=10,FLOAT=98,TDS_MAX=50;
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const st={A:72,B:91,S:95,auto:true,speed:1,min:0,garr:146,acc:7,tdsIn:420,rej:.965,foul:false,sensor:'ok',frozen:null,trip:null,inFull:false,
+  cmd:{inlet:true,p1:true,ro:true,uv:true,p2:true,fill:false},run:{},t:0,ang:0,log:[]};
+const SW=[['inlet','Toma municipal'],['p1','Bomba 1 (alimentación)'],['ro','Equipo de ósmosis'],['uv','Lámpara UV / ozono'],['p2','Bomba 2 (presurizador)'],['fill','Llenado de garrafones']];
+const TRIP={nivel:'Paro por nivel alto',sensor:'Paro: sensor sin lectura',flotador:'Corte por flotador 98%',manual:'Paro manual'};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const f0=v=>Math.round(v).toLocaleString('es-MX');
+const reading=()=>st.sensor==='ok'?st.B:st.sensor==='stuck'?st.frozen:null;
+const tdsOut=()=>st.tdsIn*(1-st.rej);
+const clock=()=>{const m=Math.floor(480+st.min)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+function log(txt,cls=''){st.log.unshift({t:clock(),txt,cls});st.log.length=Math.min(st.log.length,60);renderLog()}
+function renderLog(){$('#log').innerHTML=st.log.map(e=>`<li class="${e.cls}"><time>${e.t}</time><span>${e.txt}</span></li>`).join('')}
+function setTrip(r){
+  st.trip=r;const rd=reading();
+  log({nivel:`Paro de emergencia: el agua pura llegó a ${f0(rd)}% (ajuste ${st.S}%). Se apagan la bomba 1 y la ósmosis.`,
+    sensor:'Paro de seguridad: el sensor de nivel no responde. Producción detenida.',
+    flotador:'Corte físico: el flotador de 98% abrió el contactor. El sensor no detectó el nivel; revísalo.',
+    manual:'Paro manual de emergencia: todo el equipo detenido.'}[r],'bad');
+}
+function clearTrip(msg){st.trip=null;log(msg,'ok')}
+
+function step(dm){
+  st.min+=dm;
+  const c=st.cmd;let r=reading();
+  if(st.sensor==='off'&&st.trip!=='sensor'&&st.trip!=='manual')setTrip('sensor');
+  if(st.B>=FLOAT&&st.trip!=='flotador'&&st.trip!=='manual')setTrip('flotador');
+  if(!st.trip&&r!==null&&r>=st.S)setTrip('nivel');
+  if(st.trip==='nivel'&&st.auto&&r!==null&&r<=st.S-HYST)clearTrip(`Rearme automático: el tanque bajó a ${f0(r)}%. Vuelve la producción.`);
+  if(st.A>=90)st.inFull=true;if(st.A<80)st.inFull=false;
+  const man=st.trip==='manual',run={};
+  run.inlet=c.inlet&&!st.inFull&&!man;
+  run.p1=c.p1&&c.ro&&!st.trip&&st.A>8;
+  run.ro=run.p1;
+  run.uv=c.uv&&!man;
+  run.p2=c.p2&&c.fill&&c.uv&&tdsOut()<=TDS_MAX&&!man&&r!==null&&r>8&&st.B>.5;
+  run.fill=run.p2;
+  let dA=0,dB=0;
+  if(run.inlet)dA+=INLET*dm;
+  if(run.p1){dA-=FEED*dm;dB+=PERM*dm}
+  if(run.p2){const out=Math.min(FILL*dm,st.B/100*CAP_B);dB-=out;st.acc+=out;while(st.acc>=GAR){st.acc-=GAR;st.garr++}}
+  st.A=clamp(st.A+dA/CAP_A*100,0,100);st.B=clamp(st.B+dB/CAP_B*100,0,100);
+  if(st.foul)st.rej-=(st.rej-.84)*Math.min(1,dm*.08);
+  const was=st.run;
+  if(was.p1!==undefined&&was.p1!==run.p1)log(run.p1?'Producción arrancó (bomba 1 + ósmosis).':'Producción detenida.',run.p1?'ok':'');
+  if(was.p2!==undefined&&was.p2!==run.p2)log(run.p2?'Llenado de garrafones en marcha.':'Llenado de garrafones detenido.',run.p2?'ok':'');
+  if(was.q!==undefined&&was.q&&tdsOut()>TDS_MAX)log(`Calidad fuera de rango: TDS de salida ${Math.ceil(tdsOut())} ppm (límite ${TDS_MAX}). Llenado bloqueado.`,'warn');
+  run.q=tdsOut()<=TDS_MAX;
+  st.run=run;
+}
+
+function why(k){
+  const c=st.cmd,R=st.run,r=reading();
+  if(!c[k])return['Apagado',''];
+  if(R[k])return[{inlet:'Llenando la cisterna',p1:'En marcha · 12 L/min',ro:'Produciendo 500 L/h',uv:'Encendida',p2:'En marcha',fill:'Llenando garrafones'}[k],'ok'];
+  if(st.trip==='manual')return['Bloqueado: paro manual','bad'];
+  if(k==='inlet')return['Cerrada: cisterna llena (flotador)',''];
+  if(k==='p1'||k==='ro'){
+    if(st.trip)return['Bloqueado: '+TRIP[st.trip].toLowerCase(),'bad'];
+    if(st.A<=8)return['Bloqueado: cisterna vacía','bad'];
+    return[k==='p1'?'En espera: ósmosis apagada':'En espera: bomba 1 apagada',''];
+  }
+  if(k==='p2'&&!c.fill)return['En espera: llenado apagado',''];
+  if(k==='fill'&&!c.p2)return['En espera: bomba 2 apagada',''];
+  if(!c.uv)return['Bloqueado: UV apagada','bad'];
+  if(tdsOut()>TDS_MAX)return['Bloqueado: TDS alto','bad'];
+  if(r===null)return['Bloqueado: sin lectura de nivel','bad'];
+  if(r<=8||st.B<=.5)return['Bloqueado: tanque vacío','bad'];
+  return[k==='p2'?'En espera: llenado apagado':'En espera: bomba 2 apagada',''];
+}
+
+$('#sws').innerHTML=SW.map(([k,n])=>`<div class="sw"><div><strong id="n-${k}">${n}</strong><small id="w-${k}"></small></div><button class="tg" role="switch" id="t-${k}" aria-labelledby="n-${k}" data-k="${k}"></button></div>`).join('');
+
+function ui(){
+  const r=reading(),q=tdsOut(),R=st.run;
+  for(const [k] of SW){$('#t-'+k).setAttribute('aria-checked',st.cmd[k]);const [t,c]=why(k),w=$('#w-'+k);w.textContent=t;w.className=c}
+  const p=$('#pill');
+  p.className='pill'+(st.trip?' bad':q>TDS_MAX?' warn':'');
+  p.querySelector('span').textContent=st.trip?TRIP[st.trip]:q>TDS_MAX?'Calidad fuera de rango':'Operando';
+  const k=[
+    [f0(st.A)+'%','Agua cruda · '+f0(st.A/100*CAP_A)+' L',st.A<=8?'bad':''],
+    [r===null?'--':f0(r)+'%','Agua pura · paro al '+st.S+'%',st.trip==='nivel'||st.trip==='flotador'||r===null?'bad':r>=st.S-3?'warn':''],
+    [Math.ceil(q)+' ppm','TDS de salida · límite '+TDS_MAX,q>TDS_MAX?'warn':''],
+    [(R.ro?'500':'0')+' L/h','Producción de agua pura',''],
+    [f0(st.garr),'Garrafones llenados hoy','']];
+  $('#kpis').innerHTML=k.map(([b,s,c])=>`<div class="kpi ${c}"><b>${b}</b><span>${s}</span></div>`).join('');
+  $('#fOff').textContent=st.sensor==='off'?'Reconectar sensor':'Desconectar sensor';
+  $('#fStuck').textContent=st.sensor==='stuck'?'Reparar sensor':'Atascar sensor';
+  $('#fMem').textContent=st.foul?'Cambiar membrana':'Ensuciar membrana';
+  $('#estop').textContent=st.trip==='manual'?'Paro activo: usa Restablecer':'Paro de emergencia';
+}
+
+const s=$('#plant');
+function draw(){
+  const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  const n=W<560,fs=n?13:14,R=st.run,r=reading(),off=RM?0:-(st.t*40)%32;
+  const c0=W*.12,c1=W*.36,c2=W*.6,c3=W*.855,yb=H*.5,y2=H*.81,ly=yb+fs+10;
+  const pipe=(on,d)=>`<path class="pipe" d="${d}"/>`+(on?`<path class="flow" d="${d}" style="stroke-dashoffset:${off}"/>`:'');
+  const pump=(x,y,on,cmd)=>{const rr=n?12:16,col=on?'var(--ok)':cmd?'var(--red)':'var(--steel)',a=on&&!RM?st.ang:0;
+    return `<circle cx="${x}" cy="${y}" r="${rr}" fill="${col}" stroke="var(--ink)" stroke-width="1.5"/><path transform="rotate(${a} ${x} ${y})" d="M${x-rr*.6} ${y}H${x+rr*.6}M${x} ${y-rr*.6}V${y+rr*.6}" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>`};
+  const wA=Math.min(W*.17,130),hA=Math.min(H*.36,180),xA=c0-wA/2,yA=yb-hA;
+  const wO=Math.min(W*.19,160),hO=Math.min(H*.3,150),xO=c2-wO/2,yO=yb-hO;
+  const wB=Math.min(W*.2,160),yT=36,hB=H*.6,xB=c3-wB/2,yB=yT+hB;
+  const lv=p=>yT+hB*(1-p/100),py=yb-14;
+  let o=`<defs><linearGradient id="gS" x1="0" x2="1"><stop offset="0" stop-color="#e9eef2"/><stop offset=".45" stop-color="#ffffff"/><stop offset="1" stop-color="#aebbc6"/></linearGradient>
+    <clipPath id="kA"><rect x="${xA}" y="${yA}" width="${wA}" height="${hA}" rx="${wA*.14}"/></clipPath>
+    <clipPath id="kB"><rect x="${xB}" y="${yT}" width="${wB}" height="${hB}" rx="10"/></clipPath></defs>`;
+  o+=pipe(R.inlet,`M${c0-wA*.2} 4V${yA+4}`);
+  o+=pipe(R.p1,`M${xA+wA} ${py}H${xO}`);
+  o+=pipe(R.ro,`M${c2+wO*.25} ${yO}V${yT+18}H${xB}`);
+  o+=pipe(R.p2,`M${c3} ${yB}V${y2}H${c0}V${y2+8}`);
+  // tanque agua cruda
+  o+=`<rect x="${xA}" y="${yA}" width="${wA}" height="${hA}" rx="${wA*.14}" fill="#e7d3b3"/>
+    <rect clip-path="url(#kA)" x="${xA}" y="${yA+hA*(1-st.A/100)}" width="${wA}" height="${hA*st.A/100}" fill="var(--water)" opacity=".8"/>
+    <rect x="${xA}" y="${yA}" width="${wA}" height="${hA}" rx="${wA*.14}" fill="none" stroke="#a58a63" stroke-width="2"/>
+    <text class="big" x="${c0}" y="${yA+hA/2+8}">${f0(st.A)}%</text><text class="lab" x="${c0}" y="${ly}">Agua cruda</text>`;
+  o+=pump(c1,py,R.p1,st.cmd.p1&&st.cmd.ro)+`<text class="lab" x="${c1}" y="${ly}">Bomba 1</text>`;
+  // equipo de ósmosis
+  const vw=wO*.14,vh=hO*.55,col=R.ro?'var(--ok)':st.cmd.ro&&st.cmd.p1?'var(--red)':'var(--steel)';
+  o+=`<rect x="${xO}" y="${yO}" width="${wO}" height="${hO}" rx="6" fill="var(--bg)" stroke="var(--steel)" stroke-width="3"/>`;
+  for(let i=0;i<3;i++)o+=`<rect x="${xO+wO*.08+i*vw*1.25}" y="${yb-vh-6}" width="${vw}" height="${vh}" rx="${vw/2}" fill="#5b8fb0"/>`;
+  for(let i=0;i<2;i++)o+=`<rect x="${xO+wO*.66+i*wO*.13}" y="${yO+hO*.1}" width="${wO*.08}" height="${hO*.82}" rx="3" fill="var(--water)"/>`;
+  o+=`<circle cx="${xO+12}" cy="${yO+12}" r="6" fill="${col}"/><rect x="${xO+wO*.08}" y="${yO+hO*.12}" width="${wO*.4}" height="${Math.max(10,hO*.1)}" rx="3" fill="${R.uv?'#8b5cf6':'var(--steel)'}"/>
+    <text class="lab" x="${c2}" y="${ly}">Ósmosis + UV</text>`;
+  // tanque agua pura
+  o+=`<rect x="${xB}" y="${yT}" width="${wB}" height="${hB}" rx="10" fill="url(#gS)"/>
+    <rect clip-path="url(#kB)" x="${xB}" y="${lv(st.B)}" width="${wB}" height="${yB-lv(st.B)}" fill="var(--water)" opacity=".85"/>
+    <rect x="${xB}" y="${yT}" width="${wB}" height="${hB}" rx="10" fill="none" stroke="${st.trip?'var(--red)':'#7d8d9a'}" stroke-width="${st.trip?4:2}"/>
+    <line x1="${xB}" x2="${xB+wB}" y1="${lv(st.S)}" y2="${lv(st.S)}" stroke="var(--red)" stroke-width="3" stroke-dasharray="7 5"/>
+    <text x="${xB+wB-6}" y="${lv(st.S)+18}" style="font-size:13px;font-weight:700;fill:var(--red);text-anchor:end">${st.S}%</text>
+    <path d="M${xB-2} ${lv(FLOAT)-7}l11 7l-11 7z" fill="${st.trip==='flotador'?'var(--red)':'var(--warn)'}"/>
+    <text class="big" x="${c3}" y="${yT+hB*.55}">${r===null?'--':f0(r)+'%'}</text>
+    ${st.sensor!=='ok'?`<text class="lab" style="font-size:13px" x="${c3}" y="${yT+hB*.55+22}">real ${f0(st.B)}%</text>`:''}
+    <text class="lab" x="${c3}" y="${yT-12}">Agua pura</text>`;
+  // fila inferior
+  o+=pump(c2,y2,R.p2,st.cmd.p2&&st.cmd.fill)+`<text class="lab" x="${c2}" y="${y2+40}">Bomba 2</text>`;
+  const wL=Math.min(W*.16,120);
+  o+=`<path d="M${c1-wL/2} ${y2-4}h${wL}l-8 28h${-wL+16}z" fill="var(--steel)" stroke="var(--mut)" stroke-width="1.5"/><text class="lab" x="${c1}" y="${y2+40}">Lavado</text>`;
+  const bw=n?14:20,bh=n?24:32,by=y2+12;
+  [-1.3,0,1.3].forEach((d,i)=>{const x=c0+d*bw-bw/2,fr=i===1&&R.fill?st.acc/GAR:1;
+    o+=`<rect x="${x}" y="${by}" width="${bw}" height="${bh}" rx="4" fill="none" stroke="var(--water)" stroke-width="2"/><rect x="${x+2}" y="${by+2+(bh-4)*(1-fr)}" width="${bw-4}" height="${(bh-4)*fr}" rx="2" fill="var(--water)" opacity=".6"/>`});
+  o+=`<line x1="${c0-bw*2.2}" x2="${c0+bw*2.2}" y1="${by+bh+1}" y2="${by+bh+1}" stroke="var(--mut)" stroke-width="3"/><text class="lab" x="${c0}" y="${by+bh+fs+10}">Llenado</text>`;
+  s.innerHTML=o;
+}
+const ro=new ResizeObserver(draw);ro.observe(s);
+
+// eventos
+$('#sws').addEventListener('click',e=>{const b=e.target.closest('.tg');if(!b)return;const k=b.dataset.k;st.cmd[k]=!st.cmd[k];
+  log(`Operador: ${SW.find(x=>x[0]===k)[1]} ${st.cmd[k]?'encendido':'apagado'}.`);step(0);ui();draw()});
+let spT=0,spOld=st.S;
+$('#sp').addEventListener('input',e=>{st.S=+e.target.value;$('#spv').textContent=st.S+'%';$('#rv').textContent=st.S-HYST;
+  clearTimeout(spT);spT=setTimeout(()=>{if(st.S!==spOld){log(`Operador: punto de paro cambiado de ${spOld}% a ${st.S}% (rearme en ${st.S-HYST}%).`);spOld=st.S}},800)});
+$('#auto').addEventListener('change',e=>{st.auto=e.target.checked});
+$('#spd').addEventListener('change',e=>{st.speed=+e.target.value});
+$('#estop').addEventListener('click',()=>{if(st.trip!=='manual')setTrip('manual');step(0);ui();draw()});
+$('#reset').addEventListener('click',()=>{
+  const r=reading();
+  if(!st.trip)return log('No hay ningún paro activo.');
+  if(st.trip==='nivel'&&!(r!==null&&r<=st.S-HYST))return log(`No se puede rearmar: el nivel debe bajar a ${st.S-HYST}% o menos. Enciende el llenado para vaciar.`,'warn');
+  if(st.trip==='sensor'&&st.sensor==='off')return log('No se puede rearmar: el sensor sigue sin lectura.','warn');
+  if(st.trip==='flotador'&&st.B>=st.S-HYST)return log(`No se puede rearmar: el flotador sigue arriba. Baja el nivel a ${st.S-HYST}%.`,'warn');
+  clearTrip('Paro restablecido por el operador.');step(0);ui()});
+$('#fOff').addEventListener('click',()=>{st.sensor=st.sensor==='off'?'ok':'off';log(st.sensor==='off'?'Prueba: sensor de nivel desconectado.':'Sensor de nivel reconectado.','warn');step(0);ui()});
+$('#fStuck').addEventListener('click',()=>{if(st.sensor==='stuck'){st.sensor='ok';log('Sensor de nivel reparado.','ok')}else{st.sensor='stuck';st.frozen=Math.min(st.B,st.S-6);log(`Prueba: sensor atascado marcando ${f0(st.frozen)}%. El controlador no lo nota.`,'warn')}step(0);ui()});
+$('#fMem').addEventListener('click',()=>{if(st.foul){st.foul=false;st.rej=.965;log('Membrana de ósmosis cambiada. TDS normal.','ok')}else{st.foul=true;log('Prueba: la membrana empieza a ensuciarse. El TDS de salida subirá.','warn')}ui()});
+
+log('Planta en marcha. Tanque de agua pura al 91%, el llenado está apagado.');
+log('Sugerencia: espera unos segundos a que llegue al 95% y luego enciende el llenado.');
+step(0);ui();
+let last=performance.now(),uiT=0;
+function loop(now){
+  const dt=Math.min(.25,(now-last)/1000);last=now;
+  let dm=dt*st.speed;while(dm>0){const d=Math.min(.5,dm);step(d);dm-=d}
+  st.t+=dt;st.ang=(st.ang+dt*360)%360;
+  uiT+=dt;if(uiT>.2){uiT=0;ui()}
+  draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
