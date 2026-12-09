@@ -106,7 +106,8 @@ select{font:16px Barlow,sans-serif;min-height:44px;padding:6px 10px;border-radiu
             <button class="btn" id="fMem">Ensuciar membrana</button>
           </div></div>
         <div><label for="spd" style="display:block;font-weight:600">Velocidad de simulación</label>
-          <select id="spd"><option value="1">1 s = 1 min</option><option value="5">1 s = 5 min</option><option value="15">1 s = 15 min</option></select></div>
+          <select id="spd"><option value="1">1 s = 1 min</option><option value="5">1 s = 5 min</option><option value="15">1 s = 15 min</option></select>
+          <button class="btn" id="restart" style="display:block;margin-top:10px">Reiniciar pruebas</button></div>
       </div>
     </section>
     <aside class="card" aria-label="Controles">
@@ -304,9 +305,19 @@ $('#fOff').addEventListener('click',()=>{st.sensor=st.sensor==='off'?'ok':'off';
 $('#fStuck').addEventListener('click',()=>{if(st.sensor==='stuck'){st.sensor='ok';log('Sensor de nivel reparado.','ok')}else{st.sensor='stuck';st.frozen=Math.min(st.B,st.S-6);log(`Prueba: sensor atascado marcando ${f0(st.frozen)}%. El controlador no lo nota.`,'warn')}step(0);ui()});
 $('#fMem').addEventListener('click',()=>{if(st.foul){st.foul=false;st.rej=.965;log('Membrana de ósmosis cambiada. TDS normal.','ok')}else{st.foul=true;log('Prueba: la membrana empieza a ensuciarse. El TDS de salida subirá.','warn')}ui()});
 
-log('Planta en marcha. Tanque de agua pura al 91%, el llenado está apagado.');
-log('Sugerencia: espera unos segundos a que llegue al 95% y luego enciende el llenado.');
-step(0);ui();
+const INIT=JSON.stringify(st);
+function start(){
+  log('Planta en marcha. Tanque de agua pura al 91%, el llenado está apagado.');
+  log('Sugerencia: espera unos segundos a que llegue al 95% y luego enciende el llenado.');
+  step(0);ui();draw();
+}
+$('#restart').addEventListener('click',()=>{
+  clearTimeout(spT);Object.assign(st,JSON.parse(INIT));spOld=st.S;
+  $('#sp').value=st.S;$('#spv').textContent=st.S+'%';$('#rv').textContent=st.S-HYST;
+  $('#auto').checked=st.auto;$('#spd').value=String(st.speed);
+  renderLog();log('Pruebas reiniciadas: todo vuelve a los valores iniciales.','ok');start();
+});
+start();
 let last=performance.now(),uiT=0;
 function loop(now){
   const dt=Math.min(.25,(now-last)/1000);last=now;
