@@ -297,9 +297,9 @@ $('#sp').addEventListener('input',e=>{st.S=+e.target.value;$('#spv').textContent
   clearTimeout(spT);spT=setTimeout(flushSp,800)});
 $('#auto').addEventListener('change',e=>{st.auto=e.target.checked});
 $('#spd').addEventListener('change',e=>{st.speed=+e.target.value});
-$('#estop').addEventListener('click',()=>{if(st.trip!=='manual')setTrip('manual');step(0);ui();draw()});
+$('#estop').addEventListener('click',()=>{flushSp();if(st.trip!=='manual')setTrip('manual');step(0);ui();draw()});
 $('#reset').addEventListener('click',()=>{
-  const r=reading();
+  flushSp();const r=reading();
   if(!st.trip)return log('No hay ningún paro activo.');
   if(st.trip==='nivel'&&!(r!==null&&r<=st.S-HYST))return log(`No se puede rearmar: el nivel debe bajar a ${st.S-HYST}% o menos. Enciende el llenado para vaciar.`,'warn');
   if(st.trip==='sensor'&&st.sensor==='off')return log('No se puede rearmar: el sensor sigue sin lectura.','warn');
