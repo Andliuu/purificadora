@@ -96,7 +96,7 @@ select{font:16px Barlow,sans-serif;min-height:44px;padding:6px 10px;border-radiu
   <div class="main">
     <section class="card" aria-label="Esquema de la planta">
       <div class="fig"><svg id="plant" role="img" aria-label="Esquema animado de la planta"></svg></div>
-      <div class="legend"><span><s></s>Paro por software (punto de ajuste)</span><span><u></u>Flotador físico al 98%, independiente del controlador</span></div>
+      <div class="legend"><span><s></s>Paro por software (punto de ajuste)</span><span><u></u>Flotadores físicos al 98% y al 5%, independientes del controlador</span></div>
       <p class="note">Simulación con valores de ejemplo: cisterna de 5.000 L, tanque de agua pura de 2.500 L, ósmosis de 500 L/h y garrafones de 20 L.</p>
       <div class="tests">
         <div><h2 style="font-size:22px;margin:0">Probar fallas</h2>
@@ -128,7 +128,8 @@ select{font:16px Barlow,sans-serif;min-height:44px;padding:6px 10px;border-radiu
       <ul class="rules">
         <li><b>Paro por nivel alto</b>Si el sensor del tanque de agua pura marca el punto de ajuste (95% por defecto), se apagan la bomba 1 y la ósmosis. El llenado de garrafones sigue, para que el nivel baje.</li>
         <li><b>Histéresis</b>La producción no vuelve a arrancar hasta que el nivel baja 10 puntos (85%). Así las bombas no prenden y apagan a cada rato.</li>
-        <li><b>Falla segura</b>Si el sensor deja de responder, el sistema se detiene. Para probarlo, usa «Desconectar sensor».</li>
+        <li><b>Falla segura</b>Si el sensor deja de responder, el sistema se detiene. Para probarlo, usa «Desconectar sensor». También se detiene si la ósmosis lleva 30 minutos produciendo y el nivel no sube: señal de que el sensor está atascado.</li>
+        <li><b>Flotador bajo</b>Un segundo flotador al 5% corta la bomba 2 por cable. Si el sensor se atasca mientras el tanque se vacía, evita que la bomba trabaje en seco.</li>
         <li><b>Respaldo físico</b>Un flotador al 98% corta el contactor de la bomba por cable, sin pasar por el controlador. Protege aunque el sensor se quede atascado marcando un valor falso. Para probarlo, usa «Atascar sensor».</li>
         <li><b>Calidad y desinfección</b>El llenado se bloquea si el TDS de salida pasa de 50 ppm o si la lámpara UV está apagada.</li>
       </ul>
@@ -139,13 +140,13 @@ select{font:16px Barlow,sans-serif;min-height:44px;padding:6px 10px;border-radiu
 <script>
 {
 const $=q=>document.querySelector(q);
-const CAP_A=5000,CAP_B=2500,FEED=12,PERM=8.3,INLET=15,FILL=10,GAR=20,HYST=10,FLOAT=98,TDS_MAX=50,TDS_RES=45,LOW=8,LOW_RES=15;
+const CAP_A=5000,CAP_B=2500,FEED=12,PERM=8.3,INLET=15,FILL=10,GAR=20,HYST=10,FLOAT=98,TDS_MAX=50,TDS_RES=45,LOW=8,LOW_RES=15,STUCK_MIN=30,STUCK_DELTA=2,FLOAT_LOW=5;
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const st={A:72,B:91,S:95,auto:true,speed:1,min:0,garr:146,acc:7,tdsIn:420,rej:.965,foul:false,sensor:'ok',frozen:null,trip:null,inFull:false,lowA:false,lowB:false,tdsHigh:false,
+const st={A:72,B:91,S:95,auto:true,speed:1,min:0,garr:146,acc:7,tdsIn:420,rej:.965,foul:false,sensor:'ok',frozen:null,trip:null,inFull:false,lowA:false,lowB:false,tdsHigh:false,chk:null,
   cmd:{inlet:true,p1:true,ro:true,uv:true,p2:true,fill:false},run:{},t:0,ang:0,log:[]};
 const SW=[['inlet','Toma municipal'],['p1','Bomba 1 (alimentación)'],['ro','Equipo de ósmosis'],['uv','Lámpara UV / ozono'],['p2','Bomba 2 (presurizador)'],['fill','Llenado de garrafones']];
-const TRIP={nivel:'Paro por nivel alto',sensor:'Paro: sensor sin lectura',flotador:'Corte por flotador 98%',manual:'Paro manual'};
-const BLK={nivel:'paro por nivel alto',sensor:'sensor de nivel sin lectura',flotador:'corte por flotador 98%',manual:'paro manual'};
+const TRIP={nivel:'Paro por nivel alto',sensor:'Paro: falla del sensor de nivel',flotador:'Corte por flotador 98%',manual:'Paro manual'};
+const BLK={nivel:'paro por nivel alto',sensor:'falla del sensor de nivel',flotador:'corte por flotador 98%',manual:'paro manual'};
 const ONOFF={inlet:['abierta','cerrada'],p1:['encendida','apagada'],ro:['encendido','apagado'],uv:['encendida','apagada'],p2:['encendida','apagada'],fill:['encendido','apagado']};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const f0=v=>Math.round(v).toLocaleString('es-CL');
@@ -154,9 +155,9 @@ const tdsOut=()=>st.tdsIn*(1-st.rej);
 const clock=()=>{const m=Math.floor(480+st.min)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 function log(txt,cls=''){st.log.unshift({t:clock(),txt,cls});st.log.length=Math.min(st.log.length,60);renderLog()}
 function renderLog(){$('#log').innerHTML=st.log.map(e=>`<li class="${e.cls}"><time>${e.t}</time><span>${e.txt}</span></li>`).join('')}
-function setTrip(r){
+function setTrip(r,msg){
   flushSp();st.trip=r;const rd=reading();
-  log({nivel:`Paro de emergencia: el agua pura llegó a ${f0(rd)}% (ajuste ${st.S}%). Se apagan la bomba 1 y la ósmosis.`,
+  log(msg||{nivel:`Paro de emergencia: el agua pura llegó a ${f0(rd)}% (ajuste ${st.S}%). Se apagan la bomba 1 y la ósmosis.`,
     sensor:'Paro de seguridad: el sensor de nivel no responde. Producción detenida.',
     flotador:'Corte físico: el flotador de 98% abrió el contactor. El sensor no detectó el nivel; revísalo.',
     manual:'Paro manual de emergencia: todo el equipo detenido.'}[r],'bad');
@@ -179,7 +180,7 @@ function step(dm){
   run.p1=c.p1&&c.ro&&!st.trip&&!st.lowA;
   run.ro=run.p1;
   run.uv=c.uv&&!man;
-  run.p2=c.p2&&c.fill&&c.uv&&!st.tdsHigh&&!man&&r!==null&&!st.lowB&&st.B>.5;
+  run.p2=c.p2&&c.fill&&c.uv&&!st.tdsHigh&&!man&&st.trip!=='sensor'&&r!==null&&!st.lowB&&st.B>FLOAT_LOW;
   run.fill=run.p2;
   let dA=0,dB=0;
   if(run.inlet)dA+=INLET*dm;
@@ -187,10 +188,17 @@ function step(dm){
   if(run.p2){const out=Math.min(FILL*dm,st.B/100*CAP_B);dB-=out;st.acc+=out;while(st.acc>=GAR){st.acc-=GAR;st.garr++}}
   st.A=clamp(st.A+dA/CAP_A*100,0,100);st.B=clamp(st.B+dB/CAP_B*100,0,100);
   if(st.foul)st.rej-=(st.rej-.84)*Math.min(1,dm*.08);
+  // Prueba de coherencia: con la ósmosis produciendo y sin llenado, el nivel TIENE que subir.
+  const mode=run.p1&&!run.p2?'sube':null;
+  if(r===null||!mode||(st.trip&&st.trip!=='nivel'))st.chk=null;
+  else if(!st.chk||st.chk.mode!==mode)st.chk={mode,lv:r,t:st.min};
+  else if(st.min-st.chk.t>=STUCK_MIN){
+    if(Math.abs(r-st.chk.lv)<STUCK_DELTA)setTrip('sensor',`Paro de seguridad: la ósmosis lleva ${STUCK_MIN} min produciendo y el nivel no sube (${f0(r)}%). El sensor parece atascado; revísalo.`);
+    st.chk=null}
   const was=st.run;
   run.q=!st.tdsHigh;
   st.run=run;
-  const cause=k=>{const t=why(k)[0];return t.startsWith('Bloqueado: ')?': '+t.slice(11):''};
+  const cause=k=>{const t=why(k)[0],m=/^(Bloqueado|Cortada): (.*)$/.exec(t);return m?': '+m[2]:''};
   if(was.p1!==undefined&&was.p1!==run.p1)log(run.p1?'Producción arrancó (bomba 1 + ósmosis).':'Producción detenida'+cause('p1')+'.',run.p1?'ok':'');
   if(was.q!==undefined&&was.q&&!run.q)log(`Calidad fuera de rango: TDS de salida ${Math.ceil(tdsOut())} ppm (límite ${TDS_MAX}). Llenado bloqueado.`,'warn');
   if(was.p2!==undefined&&was.p2!==run.p2)log(run.p2?'Llenado de garrafones en marcha.':'Llenado de garrafones detenido'+cause('fill')+'.',run.p2?'ok':'');
@@ -212,7 +220,9 @@ function why(k){
   if(!c.uv)return['Bloqueado: UV apagada','bad'];
   if(st.tdsHigh)return['Bloqueado: TDS alto','bad'];
   if(r===null)return['Bloqueado: sin lectura de nivel','bad'];
-  if(st.lowB||st.B<=.5)return['Bloqueado: tanque bajo (reanuda al 15%)','bad'];
+  if(st.trip==='sensor')return['Bloqueado: falla del sensor de nivel','bad'];
+  if(st.B<=FLOAT_LOW)return['Cortada: flotador bajo (5%)','bad'];
+  if(st.lowB)return['Bloqueado: tanque bajo (reanuda al 15%)','bad'];
   return[k==='p2'?'En espera: llenado apagado':'En espera: bomba 2 apagada',''];
 }
 
@@ -222,8 +232,9 @@ function ui(){
   const r=reading(),q=tdsOut(),R=st.run;
   for(const [k] of SW){$('#t-'+k).setAttribute('aria-checked',st.cmd[k]);const [t,c]=why(k),w=$('#w-'+k);w.textContent=t;w.className=c}
   const p=$('#pill');
-  p.className='pill'+(st.trip?' bad':st.tdsHigh?' warn':'');
-  p.querySelector('span').textContent=st.trip?TRIP[st.trip]:st.tdsHigh?'Calidad fuera de rango':'Operando';
+  const lowCut=st.B<=FLOAT_LOW;
+  p.className='pill'+(st.trip?' bad':st.tdsHigh||lowCut?' warn':'');
+  p.querySelector('span').textContent=st.trip?TRIP[st.trip]:lowCut?'Corte por flotador bajo':st.tdsHigh?'Calidad fuera de rango':'Operando';
   const k=[
     [f0(st.A)+'%','Agua cruda · '+f0(st.A/100*CAP_A)+' L',st.A<=8?'bad':''],
     [r===null?'--':f0(r)+'%','Agua pura · paro al '+st.S+'%',st.trip==='nivel'||st.trip==='flotador'||r===null?'bad':r>=st.S-3?'warn':''],
@@ -276,6 +287,7 @@ function draw(){
     <line x1="${xB}" x2="${xB+wB}" y1="${lv(st.S)}" y2="${lv(st.S)}" stroke="var(--red)" stroke-width="3" stroke-dasharray="7 5"/>
     <text x="${xB+wB-6}" y="${lv(st.S)+18}" style="font-size:13px;font-weight:700;fill:var(--red);text-anchor:end">${st.S}%</text>
     <path d="M${xB-2} ${lv(FLOAT)-7}l11 7l-11 7z" fill="${st.trip==='flotador'?'var(--red)':'var(--warn)'}"/>
+    <path d="M${xB-2} ${lv(FLOAT_LOW)-7}l11 7l-11 7z" fill="${st.B<=FLOAT_LOW?'var(--red)':'var(--warn)'}"/>
     <text class="big" x="${c3}" y="${yT+hB*.55}">${r===null?'--':f0(r)+'%'}</text>
     ${st.sensor!=='ok'?`<text class="lab" style="font-size:13px" x="${c3}" y="${yT+hB*.55+22}">real ${f0(st.B)}%</text>`:''}
     <text class="lab" x="${c3}" y="${yT-12}">Agua pura</text>`;
@@ -298,7 +310,7 @@ let spT=0,spOld=st.S;
 function flushSp(){clearTimeout(spT);if(st.S!==spOld){log(`Operador: punto de paro cambiado de ${spOld}% a ${st.S}% (rearme en ${st.S-HYST}%).`);spOld=st.S}}
 $('#sp').addEventListener('input',e=>{st.S=+e.target.value;$('#spv').textContent=st.S+'%';$('#rv').textContent=st.S-HYST;
   clearTimeout(spT);spT=setTimeout(flushSp,800)});
-$('#auto').addEventListener('change',e=>{st.auto=e.target.checked});
+$('#auto').addEventListener('change',e=>{st.auto=e.target.checked;log(`Operador: rearme automático ${st.auto?'activado':'desactivado'}.`)});
 $('#spd').addEventListener('change',e=>{st.speed=+e.target.value});
 $('#estop').addEventListener('click',()=>{flushSp();if(st.trip!=='manual')setTrip('manual');step(0);ui();draw()});
 $('#reset').addEventListener('click',()=>{
